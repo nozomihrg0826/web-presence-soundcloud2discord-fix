@@ -115,6 +115,24 @@ function updateTrayMenu() {
       },
       { type: "separator" },
       {
+        label: "Short Status Order",
+        submenu: [
+          { label: "Source / Name", type: "radio", checked: config?.SHORT_STATUS_ORDER === "sourceName", click: () => setShortStatusOrder("sourceName") },
+          { label: "Artist / State", type: "radio", checked: config?.SHORT_STATUS_ORDER === "artistState", click: () => setShortStatusOrder("artistState") },
+          { label: "SongName / Details", type: "radio", checked: config?.SHORT_STATUS_ORDER === "titleDetails", click: () => setShortStatusOrder("titleDetails") },
+          { label: "Artist - SongName", type: "radio", checked: config?.SHORT_STATUS_ORDER === "artistTitle", click: () => setShortStatusOrder("artistTitle") },
+          {
+            label: "SongName - Artist",
+            type: "radio",
+            checked: config?.SHORT_STATUS_ORDER === "titleArtist" || !config?.SHORT_STATUS_ORDER,
+            click: () => setShortStatusOrder("titleArtist"),
+          },
+        ],
+      },
+      buildOpenCurrentSongItem(),
+      { label: "Open SoundCloud", click: () => shell.openExternal("https://soundcloud.com") },
+      { type: "separator" },
+      {
         label: "Run at Startup",
         type: "checkbox",
         checked: as.isAutoStartEnabled(),
@@ -177,6 +195,12 @@ function updateTrayMenu() {
   } catch (err) {
     log.error("Error updating tray menu:", err);
   }
+}
+
+function setShortStatusOrder(value) {
+  ConfigManager.updateConfigValue("SHORT_STATUS_ORDER", value);
+  ServerManager().updateServerSettings();
+  updateTrayMenu();
 }
 
 // Private Helpers
@@ -243,6 +267,17 @@ function _buildLinuxDiagnosticItem() {
             }
           });
       });
+    },
+  };
+}
+
+function buildOpenCurrentSongItem() {
+  const url = state.currentTrack?.url;
+  return {
+    label: "Open Track Page",
+    enabled: Boolean(url),
+    click: () => {
+      if (url) shell.openExternal(url);
     },
   };
 }

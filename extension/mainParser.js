@@ -758,6 +758,20 @@ window.getActivityInfo = async function () {
               let dataArtist = String(activity.artist || "").trim();
               let dataSource = String(activity.source || "").trim();
 
+              // SoundCloud can occasionally return an empty artist from a
+              // user script when the profile name uses styled Unicode glyphs.
+              // Recover it from SoundCloud's page metadata without affecting
+              // parsers for any other activity site.
+              const isSoundCloudPage = /(^|\.)soundcloud\.com$/i.test(window.location.hostname);
+              if (isSoundCloudPage && (!dataArtist || dataArtist === "-1")) {
+                const description = document.querySelector('meta[name="description"]')?.content || "";
+                const soundCloudMatch = description.match(/^Stream\s+(.+?)\s+by\s+(.+?)\s+on\s+SoundCloud(?:\s|$)/i);
+                if (soundCloudMatch) {
+                  if (!dataTitle) dataTitle = soundCloudMatch[1].trim();
+                  dataArtist = soundCloudMatch[2].trim();
+                }
+              }
+
               // return null if there is no title, no artist and it is a library activity
               if (!activity.title && !activity.artist && parser.isLibraryActivity) return null;
 

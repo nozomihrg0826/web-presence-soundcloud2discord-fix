@@ -194,7 +194,7 @@ async function getParserSettings(parserId) {
     const parsedSettings =
       typeof rawSettings === "object" && rawSettings !== null ? Object.fromEntries(Object.entries(rawSettings).map(([key, obj]) => [key, obj?.value])) : {};
 
-    parsedSettings.statusDisplayType = statusDisplayType || "1";
+    parsedSettings.statusDisplayType = statusDisplayType || "3";
 
     if (state.parserMap?.[parserId]) {
       state.parserMap[parserId].settings = parsedSettings;
@@ -562,7 +562,7 @@ const sendCustomStatusUpdate = async () => {
       .slice(0, 2)
       .map((btn) => ({ text: truncate(String(btn.text).trim(), 32), link: String(btn.link) }));
 
-    // statusDisplayType follows the normal flow: root storage key, defaulting to "1" (STATE)
+    // statusDisplayType follows the normal flow, defaulting to the custom SongName - Artist view.
     const { statusDisplayType } = await browser.storage.local.get("statusDisplayType");
 
     const payload = {
@@ -589,7 +589,7 @@ const sendCustomStatusUpdate = async () => {
           customButton1: false,
           customButton2: false,
           showTimeLeft: false,
-          statusDisplayType: statusDisplayType || "1",
+          statusDisplayType: statusDisplayType || "3",
         },
       },
       clientId: state.customStatusClientId || "customStatus",
@@ -1145,20 +1145,30 @@ function buildActivityLocally(payload) {
 
   const shouldShowArtist = activitySettings.showArtist;
   const shouldShowSource = activitySettings.showSource;
+  const activityState = shouldShowArtist ? dataArtist : dataSource;
+  const isSoundCloud = dataSource.toLowerCase() === "soundcloud";
+  const configuredStatusDisplayType = String(activitySettings.statusDisplayType ?? "1");
+  const statusDisplayType = isSoundCloud ? configuredStatusDisplayType : ["0", "1", "2"].includes(configuredStatusDisplayType) ? configuredStatusDisplayType : "1";
+  const combinedStatusParts = statusDisplayType === "4" ? [activityState, dataTitle] : [dataTitle, activityState];
+  const activityName = isSoundCloud
+    ? statusDisplayType === "3" || statusDisplayType === "4"
+      ? combinedStatusParts.filter(Boolean).join(" - ").slice(0, 128) || "Web Presence"
+      : { 0: dataSource, 1: activityState, 2: dataTitle }[statusDisplayType] || "Web Presence"
+    : (shouldShowSource && dataSource ? dataSource : shouldShowArtist && dataArtist ? dataArtist : "") || "Web Presence";
   const isPlay = data.mode === "play";
   const isWatch = data.mode === "watch";
 
   const activity = {
     application_id: "1366752683628957767",
-    name: (shouldShowSource && dataSource ? dataSource : shouldShowArtist && dataArtist ? dataArtist : "") || "Web Presence",
+    name: activityName,
     details: dataTitle,
-    state: shouldShowArtist ? dataArtist : dataSource,
+    state: activityState,
     type: isPlay ? 0 : isWatch ? 3 : 2,
     instance: false,
   };
 
   // Status Display Type
-  activity.statusDisplayType = activitySettings.statusDisplayType;
+  activity.statusDisplayType = statusDisplayType === "3" || statusDisplayType === "4" ? "0" : statusDisplayType;
 
   // Large image
   if (activitySettings.customCover && activitySettings.customCoverUrl) {
@@ -1177,7 +1187,7 @@ function buildActivityLocally(payload) {
   }
 
   // Large image text
-  if (!artistIsIntentionallyEmpty && activitySettings.showSource && activitySettings.showArtist) {
+  if (dataSource && activitySettings.showSource && activitySettings.showArtist) {
     activity.largeImageText = dataSource;
   }
 

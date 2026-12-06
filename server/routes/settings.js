@@ -1,7 +1,22 @@
 const fs = require("fs");
 const { Router } = require("express");
-const { sendRestart, sendResetConfig } = require("../services/electron.js");
-const { sendOpenPath } = require("../services/electron.js");
+const { sendRestart, sendResetConfig, sendOpenPath, getAutoStart, setAutoStart } = require("../services/electron.js");
+
+const START_WITH_WINDOWS_KEY = "START_WITH_WINDOWS";
+
+async function attachRuntimeSettings(settings) {
+  return {
+    ...settings,
+    server: {
+      ...(settings.server ?? {}),
+      [START_WITH_WINDOWS_KEY]: {
+        value: await getAutoStart(),
+        type: "boolean",
+        note: "Start Web Presence Bridge automatically when you sign in to Windows.",
+      },
+    },
+  };
+}
 
 // Reads and parses the settings file.
 function readSettings(filePath, res) {
@@ -32,34 +47,43 @@ function createSettingsRouter(settingsFilePath) {
   });
 
   // GET /settings
-  router.get("/settings", (_req, res) => {
+  router.get("/settings", async (_req, res) => {
     const result = readSettings(settingsFilePath, res);
-    if (result) res.json(result.settings);
+    if (result) res.json(await attachRuntimeSettings(result.settings));
   });
 
   // POST /update-settings
-  router.post("/update-settings", (req, res) => {
+  router.post("/update-settings", async (req, res) => {
     const incoming = req.body;
     const result = readSettings(settingsFilePath, res);
     if (!result) return;
 
     const { settings } = result;
     let updated = false;
+    let autoStartChanged = false;
 
     for (const key of Object.keys(incoming.server ?? {})) {
+      if (key === START_WITH_WINDOWS_KEY) {
+        const autoStartResult = await setAutoStart(incoming.server[key]);
+        if (!autoStartResult.success) return res.status(500).json({ error: "Failed to update Start with Windows" });
+        autoStartChanged = true;
+        continue;
+      }
       // Skip keys that don't exist in the schema
       if (!(key in (settings.server ?? {}))) continue;
       settings.server[key].value = incoming.server[key];
       updated = true;
     }
 
-    if (!updated) {
+    if (!updated && !autoStartChanged) {
       return res.status(400).json({ error: "No valid settings to update" });
     }
 
+    if (!updated) return res.json({ success: true, message: "Settings updated", restartRequired: false });
+
     fs.writeFile(settingsFilePath, JSON.stringify(settings, null, 4), "utf8", (err) => {
       if (err) return res.status(500).json({ error: "Settings update failed: " + err.message });
-      res.json({ success: true, message: "Settings updated" });
+      res.json({ success: true, message: "Settings updated", restartRequired: true });
       console.log("[SETTINGS] Restarting server to apply new settings...");
       sendRestart();
     });

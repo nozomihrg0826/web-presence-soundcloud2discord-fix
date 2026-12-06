@@ -58,8 +58,12 @@ function truncate(str, maxLength = 128, { fallback = "Unknown", minLength = 2, m
     const afterControl = strForRegex.replace(/[\u0000-\u001F\u007F]/g, "");
     const afterZeroWidth = afterControl.replace(/[\u200B-\u200D\uFEFF\u180E]/g, "");
     const afterNFC = afterZeroWidth.normalize("NFC");
-    const afterSurrogates = afterNFC.replace(/[\uD800-\uDFFF](?![\uDC00-\uDFFF])/g, "").replace(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
-    const afterNonPrint = afterSurrogates.replace(/[^\u0020-\u007E\u00A0-\uD7FF\uE000-\uFFFD]/g, "");
+    // Keep printable Unicode letters/numbers/symbols, including astral-plane
+    // characters such as mathematical styled letters (e.g. 𝙃𝙖𝙮𝙖𝙠𝙤𝙧𝙚).
+    // The previous BMP-only range removed those characters and could reduce a
+    // valid artist name to the fallback value ("-1").
+    // The Unicode-aware regex also drops unpaired surrogates automatically.
+    const afterNonPrint = afterNFC.replace(/[^\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]/gu, "");
 
     strForRegex = afterNonPrint;
   } catch (_) {}

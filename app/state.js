@@ -11,6 +11,7 @@ const state = {
   restartAttempts: 0,
   serverStartTime: null,
   isRpcConnected: false,
+  currentTrack: null,
   scheduledRestartTimer: null,
 };
 

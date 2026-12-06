@@ -5,6 +5,7 @@ const ConfigManager = require("../scripts/configManagement");
 const { log, logStartupTimeout } = require("../scripts/electron-log");
 const { logToFile, getServerPath, getLogFilePath, getHistoryFilePath, getDbPath, getConfig, getUserDataPath } = require("../utils");
 const updateTrayMenu = () => require("./tray").updateTrayMenu();
+const Autostart = () => require("./autostart");
 const { shell } = require("electron");
 
 // Start
@@ -142,8 +143,17 @@ async function startServer() {
             log.error("[OPEN_PATH] Failed to open path:", error);
           }
         });
+      } else if (msg?.type === "GET_AUTOSTART") {
+        state.serverProcess?.send({ type: "AUTOSTART_STATE", requestId: msg.requestId, value: Autostart().isAutoStartEnabled() });
+      } else if (msg?.type === "SET_AUTOSTART") {
+        const success = Autostart().setAutoStart(Boolean(msg.value));
+        updateTrayMenu();
+        state.serverProcess?.send({ type: "AUTOSTART_STATE", requestId: msg.requestId, success, value: Autostart().isAutoStartEnabled() });
       } else if (msg?.type === "RPC_STATUS") {
         state.isRpcConnected = msg.value;
+        updateTrayMenu();
+      } else if (msg?.type === "CURRENT_TRACK") {
+        state.currentTrack = msg.value;
         updateTrayMenu();
       } else if (msg === "RESTART_SERVER") {
         log.info("Server requested restart");
@@ -408,7 +418,10 @@ function scheduleActualRestart() {
 // Settings Sync
 function updateServerSettings() {
   const config = getConfig();
-  state.serverProcess?.send({ type: "UPDATE_SETTINGS", value: { logMediaUpdate: config.LOG_MEDIA_UPDATE } });
+  state.serverProcess?.send({
+    type: "UPDATE_SETTINGS",
+    value: { logMediaUpdate: config.LOG_MEDIA_UPDATE, shortStatusOrder: config.SHORT_STATUS_ORDER },
+  });
 }
 
 module.exports = { startServer, stopServer, restartServer, scheduleServerRestart, updateServerSettings };

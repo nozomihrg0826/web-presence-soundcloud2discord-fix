@@ -1,8 +1,8 @@
 {
-  "name": "web-presence",
+  "name": "web-presence-soundcloud2discord-fix",
   "version": "3.5.0",
-  "description": "Web Presence Bridge for Discord",
-  "homepage": "https://github.com/KanashiiDev/web-presence",
+  "description": "Unofficial Web Presence fork with adjustable Discord short status order",
+  "homepage": "https://github.com/nozomihrg0826/web-presence-soundcloud2discord-fix",
   "main": "app/bootstrap.js",
   "keywords": [
     "web",
@@ -17,9 +17,8 @@
     "tray"
   ],
   "author": {
-    "name": "KanashiiDev",
-    "email": "kanashiidev0@gmail.com",
-    "url": "https://github.com/KanashiiDev"
+    "name": "nozomihrg0826",
+    "url": "https://github.com/nozomihrg0826"
   },
   "license": "MIT",
   "engines": {
@@ -110,8 +109,8 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "KanashiiDev",
-        "repo": "web-presence"
+        "owner": "nozomihrg0826",
+        "repo": "web-presence-soundcloud2discord-fix"
       }
     ],
     "asar": true,
@@ -120,7 +119,7 @@
       "output": "dist/${platform}"
     },
     "win": {
-      "artifactName": "web-presence-${version}-${arch}-installer.exe",
+      "artifactName": "web-presence-SC2DC-${version}-${arch}.exe",
       "target": "nsis",
       "icon": "app/assets/icon/icon.ico"
     },

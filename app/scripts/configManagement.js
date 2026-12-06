@@ -50,6 +50,13 @@ const defaultConfig = {
       note: "Save activity change events in the log.",
     },
 
+    SHORT_STATUS_ORDER: {
+      value: "titleArtist",
+      type: "string",
+      note: "Discord profile short status order.",
+      hidden: true,
+    },
+
     MAX_LOG_SIZE: {
       value: 5 * 1024 * 1024,
       min: 1 * 1024 * 1024,

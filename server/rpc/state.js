@@ -88,6 +88,7 @@ const state = {
   serverSettings: {
     showSmallIcon: false,
     logMediaUpdate: false,
+    shortStatusOrder: "titleArtist",
   },
   bridgeClients: new Set(),
   bridgeServer: null,

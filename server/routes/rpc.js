@@ -86,7 +86,7 @@ function createRpcRouter(historyFilePath) {
         return res.json({ success: true, action: "cleared" });
       }
 
-      const { activity, activitySettings } = buildActivity(data, now);
+      const { activity, activitySettings } = await buildActivity(data, now);
 
       state.serverSettings.showSmallIcon = Boolean(activitySettings.showFavIcon);
 

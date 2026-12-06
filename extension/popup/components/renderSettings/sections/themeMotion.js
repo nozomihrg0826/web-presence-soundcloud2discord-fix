@@ -105,7 +105,7 @@ async function buildThemeMotion(container) {
 
   // Status Display Type
   const { statusDisplayType: statusDisplayTypeValue } = await browser.storage.local.get("statusDisplayType");
-  let statusDisplayTypeConfig = statusDisplayTypeValue ?? "1";
+  let statusDisplayTypeConfig = statusDisplayTypeValue ?? "3";
 
   const displayTypes = ["settings.statusDisplayType.source", "settings.statusDisplayType.title", "settings.statusDisplayType.details"];
 
@@ -113,6 +113,8 @@ async function buildThemeMotion(container) {
     { value: "0", text: i18n.t(displayTypes[0]) },
     { value: "1", text: i18n.t(displayTypes[1]) },
     { value: "2", text: i18n.t(displayTypes[2]) },
+    { value: "3", text: "SongName - Artist" },
+    { value: "4", text: "Artist - SongName" },
   ];
 
   const statusDisplayTypeWrap = createSelectRow(
@@ -161,6 +163,16 @@ async function buildThemeMotion(container) {
       h("br", {}),
       i18n.t(`${displayTypes[2]}.tip`),
       statusDisplayTypeTipDisplay(2),
+      h("br", {}),
+      h("br", {}),
+      h("b", {}, "SongName - Artist"),
+      h("br", {}),
+      "Uses a combined SongName - Artist short status while keeping Details and State separated.",
+      h("br", {}),
+      h("br", {}),
+      h("b", {}, "Artist - SongName"),
+      h("br", {}),
+      "Uses a combined Artist - SongName short status while keeping Details and State separated.",
     );
     await showAlert(i18n.t("settings.statusDisplayType"), body, "tip");
   });

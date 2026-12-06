@@ -4,9 +4,59 @@ const { state, CLIENT_ID, isBridgeConnected } = require("./state.js");
 
 const { isRpcReady, scheduleReconnect } = require("./client.js");
 const wnpClient = require("../services/wnpClient.js");
+const { sendCurrentTrack } = require("../services/electron.js");
 const { readSettings } = require("../routes/settings.js");
 const userDataPath = process.env.USERDATA_PATH;
 const settingsFilePath = process.env.SETTINGS_FILE_PATH;
+
+const soundCloudArtistCache = new Map();
+
+function hasAstralLetter(value) {
+  return Array.from(value).some((character) => character.codePointAt(0) > 0xffff && /\p{L}/u.test(character));
+}
+
+async function resolveSoundCloudArtist(link) {
+  if (typeof link !== "string" || !link.trim()) return "";
+
+  let url;
+  try {
+    url = new URL(link);
+  } catch {
+    return "";
+  }
+
+  if (!/(^|\.)soundcloud\.com$/i.test(url.hostname)) return "";
+  if (soundCloudArtistCache.has(url.href)) return soundCloudArtistCache.get(url.href);
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const response = await fetch(url.href, {
+      headers: { "user-agent": "Web Presence SoundCloud metadata resolver" },
+      signal: controller.signal,
+    });
+    if (!response.ok) return "";
+
+    const html = await response.text();
+    const descriptionMatch = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i);
+    const description =
+      descriptionMatch?.[1]
+        ?.replace(/&amp;/g, "&")
+        .replace(/&quot;/g, '"')
+        .trim() || "";
+    const artistMatch =
+      description.match(/^Stream\s+.+?\s+by\s+(.+?)\s+on\s+desktop and mobile\./i) || description.match(/^Stream\s+.+?\s+by\s+(.+?)\s+on\s+SoundCloud(?:\.|\s|$)/i);
+    const candidate = artistMatch?.[1]?.trim() || "";
+    const artist = hasAstralLetter(candidate) ? candidate : "";
+    soundCloudArtistCache.set(url.href, artist);
+    return artist;
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 // Init Activity File Store
 const settings = readSettings(settingsFilePath)?.settings?.server;
@@ -15,7 +65,7 @@ const activityWriter = require("../services/activityFileStore.js");
 activityWriter.init(userDataPath);
 
 // Builds a Discord RPC activity object from the raw request payload.
-function buildActivity(data, now) {
+async function buildActivity(data, now) {
   const { StatusDisplayType } = require("@xhayper/discord-rpc");
 
   const dataTitle = String(data.title ?? "").trim();
@@ -26,6 +76,10 @@ function buildActivity(data, now) {
   const dataSource = String(data.source ?? "").trim();
   const dataLink = String(data.link ?? "").trim();
 
+  if (!dataArtist && dataSource.toLowerCase() === "soundcloud") {
+    dataArtist = await resolveSoundCloudArtist(dataLink);
+  }
+
   if (!dataArtist && dataSource) dataArtist = dataSource;
 
   const activitySettings = {
@@ -34,6 +88,24 @@ function buildActivity(data, now) {
 
   const shouldShowArtist = activitySettings.showArtist;
   const shouldShowSource = activitySettings.showSource;
+  const activityState = shouldShowArtist ? dataArtist : dataSource;
+  const isSoundCloud = dataSource.toLowerCase() === "soundcloud";
+  const shortStatusOrder = isSoundCloud ? (state.serverSettings.shortStatusOrder ?? "titleArtist") : null;
+  const statusOrderMap = {
+    sourceName: "0",
+    artistState: "1",
+    titleDetails: "2",
+    titleArtist: "3",
+    artistTitle: "4",
+  };
+  const configuredStatusType = String(activitySettings.statusDisplayType ?? "1");
+  const shortStatusType = isSoundCloud ? (statusOrderMap[shortStatusOrder] ?? "3") : ["0", "1", "2"].includes(configuredStatusType) ? configuredStatusType : "1";
+  const shortStatusParts = shortStatusType === "4" ? [activityState, dataTitle] : [dataTitle, activityState];
+  const activityName = isSoundCloud
+    ? shortStatusType === "3" || shortStatusType === "4"
+      ? truncate(shortStatusParts.filter(Boolean).join(" - "), 128, { fallback: "Web Presence" })
+      : { 0: dataSource, 1: activityState, 2: dataTitle }[shortStatusType] || "Web Presence"
+    : (shouldShowSource && dataSource ? dataSource : shouldShowArtist && dataArtist ? dataArtist : "") || "Web Presence";
 
   // FavIcon
   let favIcon = null;
@@ -53,9 +125,9 @@ function buildActivity(data, now) {
   // Base activity
   const activity = {
     application_id: CLIENT_ID,
-    name: (shouldShowSource && dataSource ? dataSource : shouldShowArtist && dataArtist ? dataArtist : "") || "Web Presence",
+    name: activityName,
     details: dataTitle,
-    state: shouldShowArtist ? dataArtist : dataSource,
+    state: activityState,
     type: isPlay ? 0 : isWatch ? 3 : 2,
     instance: false,
     // Private metadata (not sent to Discord, used for history)
@@ -69,16 +141,18 @@ function buildActivity(data, now) {
     0: typeof StatusDisplayType !== "undefined" ? StatusDisplayType.NAME : 0,
     1: typeof StatusDisplayType !== "undefined" ? StatusDisplayType.STATE : 1,
     2: typeof StatusDisplayType !== "undefined" ? StatusDisplayType.DETAILS : 2,
+    3: typeof StatusDisplayType !== "undefined" ? StatusDisplayType.NAME : 0,
+    4: typeof StatusDisplayType !== "undefined" ? StatusDisplayType.NAME : 0,
   };
 
-  const rawDisplayType = Number(activitySettings?.statusDisplayType);
+  const rawDisplayType = Number(shortStatusType);
   const validDisplayType = !isNaN(rawDisplayType) && rawDisplayType in statusDisplayTypeMap;
-  activity.statusDisplayTypeNumber = validDisplayType ? rawDisplayType : 1;
+  activity.statusDisplayTypeNumber = validDisplayType ? (rawDisplayType >= 3 ? 0 : rawDisplayType) : 0;
 
   if (validDisplayType) {
     activity.statusDisplayType = statusDisplayTypeMap[rawDisplayType];
-  } else if (typeof StatusDisplayType !== "undefined" && StatusDisplayType.STATE !== undefined) {
-    activity.statusDisplayType = StatusDisplayType.STATE;
+  } else if (typeof StatusDisplayType !== "undefined" && StatusDisplayType.NAME !== undefined) {
+    activity.statusDisplayType = StatusDisplayType.NAME;
   }
 
   // Large image
@@ -98,7 +172,7 @@ function buildActivity(data, now) {
   }
 
   // Large image text
-  if (!artistIsIntentionallyEmpty && activitySettings.showSource && activitySettings.showArtist) {
+  if (dataSource && activitySettings.showSource && activitySettings.showArtist) {
     activity.largeImageText = dataSource;
   }
 
@@ -263,6 +337,7 @@ function clearWebRPC() {
 async function setRpcActivity(activity) {
   state.currentActivity = activity;
   state.lastActivitySeenAt = Date.now();
+  sendCurrentTrack({ title: activity.details, artist: activity.state, url: activity.detailsUrl || "" });
 
   // If bridge is active, only send to web
   if (isBridgeConnected()) {
@@ -323,6 +398,7 @@ function resetActivityState(historyFilePath) {
   clearWebRPC();
   if (historyFilePath) flushActivityTime(historyFilePath);
   state.currentActivity = null;
+  sendCurrentTrack(null);
   state.lastUpdateAt = null;
   state.lastActivitySeenAt = null;
   state.activityStartTime = null;
